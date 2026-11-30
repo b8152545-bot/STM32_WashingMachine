@@ -186,14 +186,16 @@ int main(void)
         }
         LoadProgramParams(); // прочли параметры из EEPROM
             // --- ТЕСТ UART + ВЫВОД PID ---
-        char boot_msg[128];
+        char boot_msg[160];
         // eeprom_params уже прочитана в Hardware_Init()
         snprintf(boot_msg, sizeof(boot_msg),
                 "\r\n[BOOT] UART1 OK! Hello from STM32!\r\n"
-                "[PID] Kp=%ld.%03ld Ki=%ld.%03ld Kd=%ld.%03ld\r\n",
+                "[PID] Kp=%ld.%03ld Ki=%ld.%03ld Kd=%ld.%03ld\r\n"
+                "[EEPROM] params ver=%u (2=ok)\r\n",
                 (long)(eeprom_params.pid_kp / 1000), (long)(eeprom_params.pid_kp % 1000),
                 (long)(eeprom_params.pid_ki / 1000), (long)(eeprom_params.pid_ki % 1000),
-                (long)(eeprom_params.pid_kd / 1000), (long)(eeprom_params.pid_kd % 1000));
+                (long)(eeprom_params.pid_kd / 1000), (long)(eeprom_params.pid_kd % 1000),
+                (unsigned)eeprom_params.struct_version);
                 
         CMSIS_USART_Transmit(USART1, (uint8_t*)boot_msg, strlen(boot_msg));
         delay_ms(50);
