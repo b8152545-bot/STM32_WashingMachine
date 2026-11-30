@@ -160,8 +160,8 @@ void ILI9341_DrawMonochromeImage(uint16_t x, uint16_t y,
 *  thickness - толщина рамки.
 *  value - переменная.
 *  max_val - максимальное значение, для пропорции
-*  color  - цвет заливки
-*  bg     - цвет рамки
+*  color  - цвет РАМКИ
+*  bg     - цвет ЗАЛИВКИ
 */ 
 void ProgressBar (uint16_t x, uint16_t y,
                   uint16_t width, uint16_t height,
@@ -169,26 +169,29 @@ void ProgressBar (uint16_t x, uint16_t y,
                   uint16_t value, uint16_t max_val,
                   uint16_t color, uint16_t bg)
 {
-    // Рисуем рамку цветом color
-    ILI9341_DrawRect_DMA(x, y, width, height, thickness, color);
-
     // Внутренняя область рамки
     uint16_t inner_x = x + thickness;
     uint16_t inner_y = y + thickness;
     uint16_t inner_width = width - 2 * thickness;
     uint16_t inner_height = height - 2 * thickness;
 
-    // Очищаем внутреннюю область чёрным (фон)
-    ILI9341_FillRect_DMA(inner_x, inner_y, inner_width, inner_height, COLOR_BLACK);
-
-    // Вычисляем ширину заполнения пропорционально значению
+    // Ширина заполнения пропорционально значению
     uint32_t fill_width = 0;
     if (max_val > 0) {
         fill_width = ((uint32_t)value * inner_width) / max_val;
         if (fill_width > inner_width) fill_width = inner_width;
     }
 
-    // Рисуем прогресс цветом bg
+    // Рисуем рамку цветом color
+    ILI9341_DrawRect_DMA(x, y, width, height, thickness, color);
+
+    // Сначала закрашиваем чёрным только ОСТАТОК (пустую часть справа), затем
+    // заливку. Так пиксели, которые станут цветными, не чернятся — мерцания нет
+    // (раньше всё поле чернилось, а потом заливалось заново — оно мелькало).
+    if (fill_width < inner_width) {
+        ILI9341_FillRect_DMA(inner_x + fill_width, inner_y,
+                             inner_width - fill_width, inner_height, COLOR_BLACK);
+    }
     if (fill_width > 0) {
         ILI9341_FillRect_DMA(inner_x, inner_y, fill_width, inner_height, bg);
     }
