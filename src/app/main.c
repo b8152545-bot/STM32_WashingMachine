@@ -186,16 +186,25 @@ int main(void)
         }
         LoadProgramParams(); // прочли параметры из EEPROM
             // --- ТЕСТ UART + ВЫВОД PID ---
-        char boot_msg[160];
+        char boot_msg[220];
         // eeprom_params уже прочитана в Hardware_Init()
+        // Диагностика RTC: измеряем, тикает ли счётчик за 1 секунду (d1s)
+        uint32_t rtc_c1 = rtc_GetCounter();
+        delay_ms(1000);
+        uint32_t rtc_c2 = rtc_GetCounter();
+        RTC_UNIT rtc_now = rtc_GetTime();
         snprintf(boot_msg, sizeof(boot_msg),
                 "\r\n[BOOT] UART1 OK! Hello from STM32!\r\n"
                 "[PID] Kp=%ld.%03ld Ki=%ld.%03ld Kd=%ld.%03ld\r\n"
-                "[EEPROM] params ver=%u (2=ok)\r\n",
+                "[EEPROM] params ver=%u (2=ok)\r\n"
+                "[RTC] %02u.%02u.%02u %02u:%02u:%02u cnt=%lu d1s=%lu\r\n",
                 (long)(eeprom_params.pid_kp / 1000), (long)(eeprom_params.pid_kp % 1000),
                 (long)(eeprom_params.pid_ki / 1000), (long)(eeprom_params.pid_ki % 1000),
                 (long)(eeprom_params.pid_kd / 1000), (long)(eeprom_params.pid_kd % 1000),
-                (unsigned)eeprom_params.struct_version);
+                (unsigned)eeprom_params.struct_version,
+                (unsigned)rtc_now.year, (unsigned)rtc_now.month, (unsigned)rtc_now.date,
+                (unsigned)rtc_now.hours, (unsigned)rtc_now.minutes, (unsigned)rtc_now.seconds,
+                (unsigned long)rtc_c2, (unsigned long)(rtc_c2 - rtc_c1));
                 
         CMSIS_USART_Transmit(USART1, (uint8_t*)boot_msg, strlen(boot_msg));
         delay_ms(50);
