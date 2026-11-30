@@ -34,6 +34,10 @@
 #define PP_X 1      // ориентация прогресс бара
 #define PP_Y 200    // ориентация прогресс бара
 
+// Оценка полной длительности автотюна для прогресс-бара:
+// 12 с стабилизация + 6 с импульс + ~22 с анализ (см. AutoTune_Init)
+#define AT_EST_TOTAL_MS   40000u
+
 //--06,05,2026
 static uint8_t setup_main_selection = 0;   // 0 - время, 1 - сервис
 static uint8_t service_item = 0;           // текущий пункт в сервисном меню
@@ -43,6 +47,8 @@ static uint16_t calib_delay = 9500;       // текущая задержка в 
 // Состояние автотюна
 static uint8_t calib_mode = 0; // 0 – выбор, 1 – manual, 2 – auto-tune
 static uint8_t auto_tune_started = 0;
+static uint32_t auto_tune_start_time = 0;  // момент старта автотюна (прогресс-бар)
+static uint8_t last_prog_pct = 0xFF;       // последний отрисованный процент прогресса
 
 // --- ПЕРЕМЕННЫЕ ЖЕЛЕЗА И СИСТЕМЫ ---
 RTC_UNIT datetime;
@@ -588,6 +594,8 @@ void Calibration_Mode(void)
                 
                 // ИСПРАВЛЕНО: ставим флаг запуска и подаем начальную мощность!
                 auto_tune_started = 1;
+                auto_tune_start_time = SysTimer_ms;  // старт отсчёта прогресс-бара
+                last_prog_pct = 0xFF;                // заставим перерисовать бар заново
                 //MotorControl_ApplyPercent(30);   // -- баг — забыли, что steady уже 15
                 Motor_EnableForward();
                 
@@ -671,21 +679,40 @@ void Calibration_Mode(void)
 
         // Обновление экрана (не чаще 200 мс) – только если автонастройка ещё НЕ завершена
         if (!AutoTune_IsFinished() && (now - last_display_update >= 200)) {
-            ILI9341_PrintString(10, 60, "St:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            sprintf(buf, "%d", AutoTune_GetState());
-            ILI9341_PrintString(100, 60, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
             last_display_update = now;
-            ILI9341_PrintString(10, 90, "Acc:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            uint8_t st = AutoTune_GetAccuracy();
-            sprintf(buf, "%d%%", st);
-            ILI9341_PrintString(100, 90, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-            ILI9341_PrintString(10, 120, "Delay:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            sprintf(buf, "%4d", triac_delay);
-            ILI9341_PrintString(100, 120, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-            ILI9341_PrintString(10, 150, "RPM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            sprintf(buf, "%4d", HW_GetRPM());
-            ILI9341_PrintString(100, 150, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-            // Дополнительные строки при желании
+
+            // --- прогресс (бар перерисовываем только при изменении процента) ---
+            uint32_t elapsed = now - auto_tune_start_time;
+            uint8_t  pct = (elapsed >= AT_EST_TOTAL_MS)
+                         ? 100 : (uint8_t)((elapsed * 100u) / AT_EST_TOTAL_MS);
+
+            if (pct != last_prog_pct) {
+                last_prog_pct = pct;
+                ProgressBar(10, 45, 300, 26, 2, pct, 100, COLOR_WHITE, COLOR_GREEN);
+                sprintf(buf, "%3u%%", (unsigned)pct);
+                ILI9341_PrintString(10, 80, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+            }
+
+            // --- этап ---
+            const char *stage_txt;
+            switch (AutoTune_GetState()) {
+                case 1:  stage_txt = "stabilize"; break;
+                case 2:  stage_txt = "pulse";     break;
+                case 3:  stage_txt = "analysis";  break;
+                default: stage_txt = "idle";      break;
+            }
+            sprintf(buf, "Stage: %-9s", stage_txt);
+            ILI9341_PrintString(10, 115, buf, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+
+            // --- оставшееся время (оценка) ---
+            uint32_t left_s = (elapsed < AT_EST_TOTAL_MS)
+                            ? (AT_EST_TOTAL_MS - elapsed + 999u) / 1000u : 0;
+            sprintf(buf, "Left:  ~%2lu s", (unsigned long)left_s);
+            ILI9341_PrintString(10, 145, buf, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+
+            // --- текущие обороты ---
+            sprintf(buf, "RPM:   %4d", HW_GetRPM());
+            ILI9341_PrintString(10, 175, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
         }
 
         // Проверка завершения (выполнится один раз)
@@ -701,6 +728,26 @@ void Calibration_Mode(void)
                 eeprom_params.pid_kp = (int32_t)(kp * 1000);
                 eeprom_params.pid_ki = (int32_t)(ki * 1000);
                 eeprom_params.pid_kd = (int32_t)(kd * 1000);
+
+                // --- v2: лог последней калибровки ---
+                RTC_UNIT dt = rtc_GetTime();
+                eeprom_params.cal_last_valid = 1;
+                eeprom_params.cal_last_year  = dt.year;
+                eeprom_params.cal_last_month = dt.month;
+                eeprom_params.cal_last_day   = dt.date;
+                eeprom_params.cal_last_hour  = dt.hours;
+                eeprom_params.cal_last_min   = dt.minutes;
+                // int16-поля: клампим (редактор PID не ограничивает значения сверху)
+                int32_t lkp = eeprom_params.pid_kp; if (lkp >  32000) lkp =  32000; else if (lkp < -32000) lkp = -32000;
+                int32_t lki = eeprom_params.pid_ki; if (lki >  32000) lki =  32000; else if (lki < -32000) lki = -32000;
+                int32_t lkd = eeprom_params.pid_kd; if (lkd >  32000) lkd =  32000; else if (lkd < -32000) lkd = -32000;
+                eeprom_params.cal_last_kp_x1000 = (int16_t)lkp;
+                eeprom_params.cal_last_ki_x1000 = (int16_t)lki;
+                eeprom_params.cal_last_kd_x1000 = (int16_t)lkd;
+                eeprom_params.cal_last_accuracy = AutoTune_GetAccuracy();
+                if (eeprom_params.cal_run_count < 200) eeprom_params.cal_run_count++;
+                eeprom_params.cal_pending = 0;
+
                 SaveProgramParams();
                 // Применяем новые коэффициенты к работающему регулятору без перезагрузки
                 MotorControl_Init();

@@ -289,7 +289,7 @@ void LoadProgramParams(void)
         eeprom_params.struct_version == EEPROM_PARAMS_VERSION) {
 
         // Страховка от ложного совпадения версии: если новые поля — мусор, чистим
-        if (eeprom_params.cal_run_count > 100 ||
+        if (eeprom_params.cal_run_count > 200 ||
             eeprom_params.cal_last_valid > 1 ||
             eeprom_params.cal_pending > 1) {
             ClearV2Fields();
