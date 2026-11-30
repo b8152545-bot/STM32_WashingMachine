@@ -94,7 +94,7 @@ void ILI9341_FillRect_DMA(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16
     // 1. Установить окно
     ILI9341_SetAddressWindow_DMA(x, y, x + w - 1, y + h - 1);
 
-    static uint8_t buffer[480]; // максимум 240 пикселей
+    static uint8_t buffer[640]; // максимум 320 пикселей (ширина экрана)
 
     // 2. Подготовить одну строку
     for (uint16_t i = 0; i < w; i++) {
