@@ -1,7 +1,25 @@
 #include "eeprom_images.h"
 #include <string.h>
+#include <stddef.h>
 
 #define PARAMS_MAGIC 0xA5
+
+// v1 — прежний формат структуры параметров (до появления struct_version/cal_*).
+// Нужен только для проверки байт-совместимости при миграции.
+typedef struct {
+    uint8_t magic;
+    ProgramParam programs[PROG_COUNT];
+    int32_t pid_kp;
+    int32_t pid_ki;
+    int32_t pid_kd;
+    uint16_t crc;
+} EepromParamsV1;
+
+// Проверки на этапе компиляции: если хоть одна сломалась — миграция небезопасна.
+typedef char eeprom_v1_size_check[  (sizeof(EepromParamsV1) == 52)                 ? 1 : -1];
+typedef char eeprom_v1_crc_off[     (offsetof(EepromParamsV1, crc) == 48)          ? 1 : -1];
+typedef char eeprom_v2_ver_off[     (offsetof(EepromParams, struct_version) == 48) ? 1 : -1];
+typedef char eeprom_v2_size_check[  (sizeof(EepromParams) <= 128)                  ? 1 : -1];
 
 #define BLOCK_ROWS 16   // число строк в блоке
 static uint8_t block_data[BLOCK_ROWS * 40];   // буфер для блока
@@ -209,21 +227,97 @@ void DrawImage_FromEEPROM(uint16_t x, uint16_t y,
     GPIOB->BSRR = GPIO_BSRR_BS12;
 }
 
-// функции для чтения блока данных в EEPROM
-void LoadProgramParams(void) {
-    i2c_read_eeprom(EEPROM_I2C_NUM, EEPROM_I2C_ADDR, PARAMS_EEPROM_ADDR,
-                    (char*)&eeprom_params, sizeof(eeprom_params));
+// ---- EEPROM: параметры программ и PID (с миграцией v1 -> v2) ----
 
-    // Проверяем валидность (например, по magic)
-    if (eeprom_params.magic != PARAMS_MAGIC) {
-        // При первом запуске или сбое - инициализируем дефолтными значениями
-        eeprom_params.magic = PARAMS_MAGIC;
-        memcpy(eeprom_params.programs, default_params, sizeof(default_params));
-        // Сохраняем в EEPROM
-        i2c_write_mem(EEPROM_I2C_NUM, EEPROM_I2C_ADDR, PARAMS_EEPROM_ADDR,
-                      (const char*)&eeprom_params, sizeof(eeprom_params));
+// Чтение с ретраями: транзиентный сбой I2C не должен приводить к сбросу параметров.
+static int eeprom_read_retry(uint16_t addr, void *dst, uint16_t len)
+{
+    for (int a = 0; a < 3; a++) {
+        if (i2c_read_eeprom(EEPROM_I2C_NUM, EEPROM_I2C_ADDR, addr, (char*)dst, len) == 0) {
+            return 0;
+        }
+        delay_ms(5);
     }
-    
+    return 1;
+}
+
+// Обнуление v2-полей (используется при миграции и как страховка от мусора).
+static void ClearV2Fields(void)
+{
+    eeprom_params.cal_pending = 0;
+    eeprom_params.cal_last_valid = 0;
+    eeprom_params.cal_last_year = 0;
+    eeprom_params.cal_last_month = 0;
+    eeprom_params.cal_last_day = 0;
+    eeprom_params.cal_last_hour = 0;
+    eeprom_params.cal_last_min = 0;
+    eeprom_params.cal_last_kp_x1000 = 0;
+    eeprom_params.cal_last_ki_x1000 = 0;
+    eeprom_params.cal_last_kd_x1000 = 0;
+    eeprom_params.cal_last_accuracy = 0;
+    eeprom_params.cal_run_count = 0;
+    eeprom_params.crc = 0;
+}
+
+// Инициализация параметров дефолтными значениями (формат v2).
+static void SetDefaultsV2(void)
+{
+    eeprom_params.magic = PARAMS_MAGIC;
+    eeprom_params.struct_version = EEPROM_PARAMS_VERSION;
+    memcpy(eeprom_params.programs, default_params, sizeof(default_params));
+    eeprom_params.pid_kp = 400;   // 0.4
+    eeprom_params.pid_ki = 100;   // 0.1 (совпадает с оптимумом автотюна)
+    eeprom_params.pid_kd = 0;
+    ClearV2Fields();
+}
+
+// функции для чтения блока данных в EEPROM
+void LoadProgramParams(void)
+{
+    // Префикс v1 (offset 0..47) и v2 совпадают байт-в-байт, поэтому читаем
+    // сразу всю v2-структуру: если в EEPROM лежит v1 — programs/pid прочтутся
+    // корректно, а новые поля окажутся мусором (отличим по struct_version).
+    if (eeprom_read_retry(PARAMS_EEPROM_ADDR, &eeprom_params, sizeof(eeprom_params)) != 0) {
+        // EEPROM недоступна даже с ретраями — работаем на дефолтах
+        SetDefaultsV2();
+        SaveProgramParams();
+        return;
+    }
+
+    // 1. Полностью валидная v2?
+    if (eeprom_params.magic == PARAMS_MAGIC &&
+        eeprom_params.struct_version == EEPROM_PARAMS_VERSION) {
+
+        // Страховка от ложного совпадения версии: если новые поля — мусор, чистим
+        if (eeprom_params.cal_run_count > 100 ||
+            eeprom_params.cal_last_valid > 1 ||
+            eeprom_params.cal_pending > 1) {
+            ClearV2Fields();
+        }
+        return;
+    }
+
+    // 2. Старый формат (v1)? magic тот же, а поля struct_version тогда не было
+    //    (на его месте лежал crc) — значит, пришло из старой прошивки.
+    if (eeprom_params.magic == PARAMS_MAGIC) {
+        EepromParamsV1 v1;
+        memcpy(&v1, &eeprom_params, sizeof(v1));   // первые 52 байта == v1
+
+        eeprom_params.magic = PARAMS_MAGIC;
+        eeprom_params.struct_version = EEPROM_PARAMS_VERSION;
+        memcpy(eeprom_params.programs, v1.programs, sizeof(v1.programs));
+        eeprom_params.pid_kp = v1.pid_kp;
+        eeprom_params.pid_ki = v1.pid_ki;
+        eeprom_params.pid_kd = v1.pid_kd;
+        ClearV2Fields();
+
+        SaveProgramParams();   // фиксируем миграцию в EEPROM
+        return;
+    }
+
+    // 3. Ни v1, ни v2 — свежая EEPROM или сбой: дефолтные значения
+    SetDefaultsV2();
+    SaveProgramParams();
 }
 
 // функции для записи блока данных в EEPROM

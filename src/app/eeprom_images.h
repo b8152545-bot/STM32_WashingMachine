@@ -56,14 +56,35 @@ typedef struct {
     uint16_t width;
 } ProgImage;
 
+// Версия формата структуры параметров (см. миграцию в eeprom_images.c)
+#define EEPROM_PARAMS_VERSION 2
+
 // Параметры программ + PID коэффициенты
+//
+// ВАЖНО: поля до struct_version (offset 0..47) обязаны оставаться
+// байт-в-байт совместимыми со старым форматом v1 — иначе сломается миграция.
+// struct_version стоит ровно там, где раньше лежал неиспользуемый crc (offset 48).
 typedef struct {
     uint8_t magic;                      // маркер валидности
     ProgramParam programs[PROG_COUNT];
     int32_t pid_kp;                     // масштабированные коэффициенты (*1000)
     int32_t pid_ki;
     int32_t pid_kd;
-    uint16_t crc;
+    uint16_t struct_version;            // было crc (offset 48): версия формата
+    // ---- v2: добавленные поля ----
+    uint8_t  cal_pending;               // 1 = калибровка/автотюн не завершены
+    uint8_t  cal_last_valid;            // 1 = есть данные о последней калибровке
+    uint8_t  cal_last_year;
+    uint8_t  cal_last_month;
+    uint8_t  cal_last_day;
+    uint8_t  cal_last_hour;
+    uint8_t  cal_last_min;
+    int16_t  cal_last_kp_x1000;
+    int16_t  cal_last_ki_x1000;
+    int16_t  cal_last_kd_x1000;
+    uint8_t  cal_last_accuracy;
+    uint8_t  cal_run_count;             // счётчик калибровок
+    uint16_t crc;                       // резерв (пока не используется)
 } EepromParams;
 
 extern EepromParams eeprom_params;
