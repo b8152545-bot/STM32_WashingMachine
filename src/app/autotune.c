@@ -11,9 +11,14 @@
 // Коэффициенты пересчёта (Ziegler-Nichols)
 #define TUNE_P_PI   0.4f
 #define TUNE_I_PI   0.48f
-#define TUNE_P_PID  0.6f
-#define TUNE_I_PID  1.2f
-#define TUNE_D_PID  0.075f
+#define TUNE_P_PID  0.88f    // → Kp ≈ 0.10 (оптимум для системы)
+#define TUNE_I_PID  1.47f    // → Ki ≈ 0.10 (оптимум для системы)
+#define TUNE_D_PID  0.075f   // → Kd ≈ 0.014 (оптимум для системы)
+
+// Защита от зависания: максимум времени в STATE_ANALYSIS, мс (60 сек).
+// Если accuracy так и не дошла до 95% — принудительно завершаем тюнинг
+// с последними валидными коэффициентами.
+#define TUNE_ANALYSIS_TIMEOUT_MS 60000UL
 
 extern volatile uint32_t SysTimer_ms;
 
@@ -33,6 +38,7 @@ static struct {
     float steady_value;
     float this_value, prev_value, real_value, derivative, b;
     uint32_t start_time, timer;
+    uint32_t analysis_start_time; // момент входа в STATE_ANALYSIS (для таймаута)
     int output;
     uint8_t state;
     bool trigger, change_dir;
@@ -77,6 +83,7 @@ void AutoTune_Init(uint8_t direction, int steady, int step, uint32_t wait_ms,
     tuner.accuracy = 0;
     for (int i=0; i<BUF_SIZE; i++) tuner.buf[i] = 0;
     tuner.timer = SysTimer_ms - period_ms; // чтобы сразу начать
+    tuner.analysis_start_time = 0;
     last_log_time = 0;
     tuner.prev_val = 0;
     tuner.first_analysis = true;
@@ -85,18 +92,13 @@ void AutoTune_Init(uint8_t direction, int steady, int step, uint32_t wait_ms,
     tuner.output = tuner.steady;   // <-- начальная мощность = steady
 }
 
-/*void AutoTune_SetInput(float input) {
-    tuner.this_value = input;
-}*/
 
 void AutoTune_SetInput(float input) {
-    if (!tuner.filtered_initialized) {
-        tuner.filtered_input = input;
-        tuner.filtered_initialized = true;
-    } else {
-        tuner.filtered_input += (input - tuner.filtered_input) * 0.5f;
-    }
-    tuner.this_value = tuner.filtered_input;
+    // Без внешней фильтрации: derivative_calc() уже даёт сглаженное real_value
+    // (BUF_SIZE=16 × period_ms=20 = 320 мс окно, ~160 мс задержка).
+    // Дополнительный фильтр (было alpha=0.5) добавил бы ещё 40 мс и исказил
+    // бы измерение osc_time → завышенный Pu → заниженный Ki.
+    tuner.this_value = input;
 }
 
 void AutoTune_Compute(void) {
@@ -125,6 +127,15 @@ void AutoTune_Compute(void) {
         tuner.state = STATE_STABILIZE;
         tuner.start_time = now;
         tuner.output = tuner.steady;
+        // Сброс коэффициентов — если новый прогон не дойдёт до расчёта,
+        // не должны остаться мусорные значения от предыдущего.
+        tuner.PI_k[0] = 0.0f;
+        tuner.PI_k[1] = 0.0f;
+        tuner.PID_k[0] = 0.0f;
+        tuner.PID_k[1] = 0.0f;
+        tuner.PID_k[2] = 0.0f;
+        tuner.osc_time = 0;
+        tuner.prev_osc_time = 0;
         tuner.trigger = true;
         tuner.real_value = tuner.this_value;
         tuner.prev_val = tuner.this_value;
@@ -160,6 +171,7 @@ void AutoTune_Compute(void) {
             if (now - tuner.start_time >= tuner.pulse_ms) {
                 tuner.state = STATE_ANALYSIS;
                 tuner.start_time = now;
+                tuner.analysis_start_time = now;   // старт отсчёта таймаута анализа
                 
                 // ИСПРАВЛЕНО: для торможения УМЕНЬШАЕМ мощность (проценты)
                 tuner.output = tuner.steady - tuner.step;
@@ -172,6 +184,24 @@ void AutoTune_Compute(void) {
 
         case STATE_ANALYSIS: {
             float current = tuner.real_value;
+
+            // Защита от зависания: если за отведённое время accuracy так и не
+            // превысила 95%, принудительно завершаем с текущими коэффициентами.
+            if (now - tuner.analysis_start_time > TUNE_ANALYSIS_TIMEOUT_MS) {
+                #if AUTOTUNE_LOG_ENABLE
+                char dbg[80];
+                int n = snprintf(dbg, sizeof(dbg),
+                    "AT: TIMEOUT %lus acc=%d Kp=%.3f Ki=%.4f\n",
+                    (unsigned long)(TUNE_ANALYSIS_TIMEOUT_MS / 1000UL),
+                    tuner.accuracy, tuner.PID_k[0], tuner.PID_k[1]);
+                if (n > 0 && !UART_IsTxBusy()) {
+                    UART_Send_DMA((const uint8_t*)dbg, (uint16_t)n);
+                }
+                #endif
+                tuner.finished = true;
+                break;
+            }
+
             if (tuner.first_analysis) {
                 tuner.first_analysis = false;
                 tuner.prev_val = current;
@@ -206,19 +236,39 @@ void AutoTune_Compute(void) {
                             (float)tuner.prev_osc_time / tuner.osc_time));
                     }
                     float amplitude_pp = tuner.max_val - tuner.min_val; // Полный размах
-                    if (amplitude_pp > 1.0f) {
-                        // Формула релейного метода: Ku = 4 * d / (pi * a), 
-                        // где a - амплитуда от центра до пика (amplitude_pp / 2).
-                        // Итого: Ku = 8 * d / (pi * amplitude_pp)
+                    // Порог 30 rpm: отсекает "мотор не поехал" (шум 5-10 rpm),
+                    // но пропускает реальные колебания (40-150 rpm на 600-1200 rpm).
+                    if (amplitude_pp > 30.0f) {
                         float Ku = fabsf((8.0f * tuner.step) / (amplitude_pp * PI));
-                        
-                        float Pu = 2.0f * tuner.osc_time / 1000.0f; // ИСПРАВЛЕНО: полный период!
+                        float Pu = 2.0f * tuner.osc_time / 1000.0f;
                         tuner.PI_k[0] = TUNE_P_PI * Ku;
                         tuner.PI_k[1] = TUNE_I_PI * Ku / Pu;
                         tuner.PID_k[0] = TUNE_P_PID * Ku;
                         tuner.PID_k[1] = TUNE_I_PID * Ku / Pu;
                         tuner.PID_k[2] = TUNE_D_PID * Ku * Pu;
+
+                        #if AUTOTUNE_LOG_ENABLE
+                        // Диагностика: видеть, что нашёл автотюн
+                        char dbg[100];
+                        int n = snprintf(dbg, sizeof(dbg),
+                            "TUNE: amp_pp=%.1f Ku=%.4f Pu=%.4f Kp=%.3f Ki=%.4f\n",
+                            amplitude_pp, Ku, Pu, tuner.PID_k[0], tuner.PID_k[1]);
+                        if (n > 0 && !UART_IsTxBusy()) {
+                            UART_Send_DMA((const uint8_t*)dbg, (uint16_t)n);
+                        }
+                        #endif
+
                         if (tuner.accuracy > 95) tuner.finished = true;
+                    } else {
+                        #if AUTOTUNE_LOG_ENABLE
+                        // Диагностика: видеть, что отсеклось
+                        char dbg[80];
+                        int n = snprintf(dbg, sizeof(dbg),
+                            "AT: REJECT amp_pp=%.1f (need > 30)\n", amplitude_pp);
+                        if (n > 0 && !UART_IsTxBusy()) {
+                            UART_Send_DMA((const uint8_t*)dbg, (uint16_t)n);
+                        }
+                        #endif
                     }
                 } else {
                     tuner.osc_time = now - tuner.start_time;
@@ -261,6 +311,7 @@ void AutoTune_Reset(void) {
     tuner.state = STATE_IDLE;
     tuner.finished = false;
     tuner.accuracy = 0;
+    tuner.analysis_start_time = 0;
     tuner.filtered_input = 0.0f;     // <-- через tuner.
 }
 

@@ -545,18 +545,6 @@ void Calibration_Mode(void)
     uint16_t rpm = 0;
     char buf[32];
 
-    #if ENABLE_UART_LOG
-    char msg[64];
-    sprintf(msg, "Auto-tune started\n");
-    UART_Send_DMA((const uint8_t*)msg, strlen(msg));
-    /*Лог покажет:
-    st= – текущее состояние (0-3)
-    acc= – точность (accuracy)
-    out= – текущая задержка (triac_delay)
-    rpm= – текущие обороты (фильтрованные)
-    steady=, max=, min= – для анализа пересечений*/
-    #endif
-
     // --- 1. Если только вошли в калибровку и ещё не выбрали режим, показываем меню выбора ---
         if (need_redraw && calib_mode == 0) {
         ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
@@ -596,7 +584,7 @@ void Calibration_Mode(void)
             need_redraw = 1;   // чтобы перерисовать экран для выбранного режима
             if (calib_mode == 2) {
                 // steady=15% (около 500-700 об/мин), step=2% (мягкий импульс), window=40 RPM
-                AutoTune_Init(NORMAL, 15, 2, 8000, 40.0f, 6000, 20);
+                AutoTune_Init(NORMAL, 8, 5, 12000, 40.0f, 6000, 20);
                 
                 // ИСПРАВЛЕНО: ставим флаг запуска и подаем начальную мощность!
                 auto_tune_started = 1;
