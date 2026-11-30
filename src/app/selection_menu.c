@@ -38,6 +38,9 @@
 // 12 с стабилизация + 6 с импульс + ~22 с анализ (см. AutoTune_Init)
 #define AT_EST_TOTAL_MS   40000u
 
+// Сколько мс держать на экране лог последней калибровки
+#define CAL_LOG_SHOW_MS   6000u
+
 //--06,05,2026
 static uint8_t setup_main_selection = 0;   // 0 - время, 1 - сервис
 static uint8_t service_item = 0;           // текущий пункт в сервисном меню
@@ -541,6 +544,72 @@ void Setup_ServiceMenu(void)
     }
 }
 
+// ---------------------------------------------------------------
+//  Экран лога последней калибровки (кратко показывается после автотюна)
+// ---------------------------------------------------------------
+static void DrawCalLogScreen(void)
+{
+    ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
+    ILI9341_PrintString(10, 10, "== CAL LOG ==", Font_K_95_18x21, 18, 21, COLOR_CYAN, COLOR_BLACK);
+
+    if (eeprom_params.cal_last_valid) {
+        char b[32];
+
+        snprintf(b, sizeof(b), "Date: %02u.%02u.%02u",
+                 (unsigned)eeprom_params.cal_last_day, (unsigned)eeprom_params.cal_last_month,
+                 (unsigned)eeprom_params.cal_last_year);
+        ILI9341_PrintString(10, 45, b, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+
+        snprintf(b, sizeof(b), "Time: %02u:%02u",
+                 (unsigned)eeprom_params.cal_last_hour, (unsigned)eeprom_params.cal_last_min);
+        ILI9341_PrintString(10, 70, b, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+
+        int kp = eeprom_params.cal_last_kp_x1000;
+        int ki = eeprom_params.cal_last_ki_x1000;
+        int kd = eeprom_params.cal_last_kd_x1000;
+        snprintf(b, sizeof(b), "Kp=%d.%03d", kp / 1000, (kp < 0 ? -kp : kp) % 1000);
+        ILI9341_PrintString(10, 100, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+        snprintf(b, sizeof(b), "Ki=%d.%03d", ki / 1000, (ki < 0 ? -ki : ki) % 1000);
+        ILI9341_PrintString(10, 125, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+        snprintf(b, sizeof(b), "Kd=%d.%03d", kd / 1000, (kd < 0 ? -kd : kd) % 1000);
+        ILI9341_PrintString(10, 150, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+
+        snprintf(b, sizeof(b), "Acc=%u%%  Run=%u",
+                 (unsigned)eeprom_params.cal_last_accuracy,
+                 (unsigned)eeprom_params.cal_run_count);
+        ILI9341_PrintString(10, 180, b, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+    } else {
+        ILI9341_PrintString(10, 60, "No calibration data", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+    }
+}
+
+// Экран результата автотюна (показывается после краткого экрана лога)
+static void DrawTuneResultScreen(void)
+{
+    ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
+    ILI9341_PrintString(10, 10, "TUNE COMPLETE!", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+
+    char b[32];
+    // pid_* хранятся как коэффициент*1000; +5 — округление до 2 знаков
+    int kp_x100 = (int)((eeprom_params.pid_kp + 5) / 10);
+    int ki_x100 = (int)((eeprom_params.pid_ki + 5) / 10);
+    int kd_x100 = (int)((eeprom_params.pid_kd + 5) / 10);
+
+    snprintf(b, sizeof(b), "Kp=%d.%02d", kp_x100 / 100, kp_x100 % 100);
+    ILI9341_PrintString(10, 50, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+    snprintf(b, sizeof(b), "Ki=%d.%02d", ki_x100 / 100, ki_x100 % 100);
+    ILI9341_PrintString(10, 75, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+    snprintf(b, sizeof(b), "Kd=%d.%02d", kd_x100 / 100, kd_x100 % 100);
+    ILI9341_PrintString(10, 100, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+
+    ILI9341_PrintString(10, 130, "Saved to EEPROM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+
+    DrawNumber_NoFlicker(120, 160, (uint32_t)eeprom_params.pid_kp, IS_FLOAT_NO, MAX_ZNAK_04, ALIGN_RIGHT, MAX_0001,
+                         Font_25x29, 25, 29, COLOR_YELLOW, COLOR_BLACK);
+
+    ILI9341_PrintString(10, 200, "Hold START: exit", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+}
+
 // Режим калибровки: ручное управление задержкой для снятия характеристики
 void Calibration_Mode(void)
 {
@@ -548,6 +617,8 @@ void Calibration_Mode(void)
     static uint32_t last_display_update = 0;
     static uint8_t selected = 0;           // 0 – manual, 1 – auto
     static uint8_t finished_displayed = 0; // <--- ЕДИНСТВЕННАЯ статическая переменная
+    static uint32_t cal_log_time = 0;      // момент показа экрана лога калибровки
+    static uint8_t cal_log_visible = 0;    // 1 = сейчас показан экран лога
     uint16_t rpm = 0;
     char buf[32];
 
@@ -752,36 +823,17 @@ void Calibration_Mode(void)
                 // Применяем новые коэффициенты к работающему регулятору без перезагрузки
                 MotorControl_Init();
 
-                // Очищаем экран и выводим финальную информацию
-                ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-                ILI9341_PrintString(10, 10, "TUNE COMPLETE!", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+                // --- отдельный экран: лог калибровки (кратко), затем результат ---
+                DrawCalLogScreen();
+                cal_log_time = now;       // с какого момента показываем лог
+                cal_log_visible = 1;
 
+                auto_tune_started = 0;
+                #if ENABLE_UART_LOG
                 // без float printf (в newlib-nano без флага -u _printf_float %.2f выводит пустоту):
                 int kp_x100 = (int)(kp * 100.0f + 0.5f);
                 int ki_x100 = (int)(ki * 100.0f + 0.5f);
                 int kd_x100 = (int)(kd * 100.0f + 0.5f);
-                // ИСПРАВЛЕНО: Выводим Kp, Ki, Kd каждый на своей строке (чтобы влезло в экран)
-                char buf2[32];
-                snprintf(buf2, sizeof(buf2), "Kp=%d.%02d", kp_x100/100, kp_x100%100);
-                ILI9341_PrintString(10, 50, buf2, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-                
-                snprintf(buf2, sizeof(buf2), "Ki=%d.%02d", ki_x100/100, ki_x100%100);
-                ILI9341_PrintString(10, 75, buf2, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-                
-                snprintf(buf2, sizeof(buf2), "Kd=%d.%02d", kd_x100/100, kd_x100%100);
-                ILI9341_PrintString(10, 100, buf2, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-                
-                ILI9341_PrintString(10, 130, "Saved to EEPROM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-                
-                // Выводим сохраненное значение Kp (умноженное на 1000, т.е. 760)
-                DrawNumber_NoFlicker(120, 160, (uint32_t)eeprom_params.pid_kp, IS_FLOAT_NO, MAX_ZNAK_04, ALIGN_RIGHT, MAX_0001,
-                            Font_25x29, 25, 29, COLOR_YELLOW, COLOR_BLACK);
-                            
-                // ИСПРАВЛЕНО: укорачиваем текст, чтобы влез в экран
-                ILI9341_PrintString(10, 200, "Hold START: exit", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
-
-                auto_tune_started = 0;
-                #if ENABLE_UART_LOG
                 char msg[80];
                 // БЫЛО:
                 //sprintf(msg, "Auto-tune finished, Kp=%.2f Ki=%.2f Kd=%.2f\n", kp, ki, kd);
@@ -792,6 +844,11 @@ void Calibration_Mode(void)
                 kd_x100/100, kd_x100%100);
                 if (!UART_IsTxBusy()) UART_Send_DMA((const uint8_t*)msg, strlen(msg));
                 #endif
+            }
+            else if (cal_log_visible && (now - cal_log_time >= CAL_LOG_SHOW_MS)) {
+                // лог показан достаточно — переключаемся на экран результата
+                cal_log_visible = 0;
+                DrawTuneResultScreen();
             }
 
             // Ждём выхода по длинному нажатию
