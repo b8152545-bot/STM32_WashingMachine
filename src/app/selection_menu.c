@@ -1313,14 +1313,6 @@ void Menu_Update(uint16_t dt_ms) {
             if (!motor_started) {
                 // Читаем обороты из настроек выбранной программы
                 int32_t target_rpm = (int32_t)eeprom_params.programs[current_program].spin_speed;
-                #if ENABLE_UART_LOG
-                {
-                    char m[72];
-                    int n = snprintf(m, sizeof(m), "[RUN] prog=%d pot=%u spin=%ld\r\n",
-                                     (int)current_program, (unsigned)power_on_timer, (long)target_rpm);
-                    if (n > 0 && !UART_IsTxBusy()) UART_Send_DMA((const uint8_t*)m, (uint16_t)n);
-                }
-                #endif
                 
                 // Если пользователь случайно выставил 0 (например, программа без отжима)
                 if (target_rpm > 0) {
