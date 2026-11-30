@@ -34,3 +34,12 @@ void ILI9341_PrintString(uint16_t x, uint16_t y,
                          uint8_t width, uint8_t height,
                          uint16_t color,
                          uint16_t bg);
+
+// --- UTF-8 рендер пропорциональным шрифтом кириллицы (Font_Sitka_Text.c) ---
+// Вывод строки (латиница + кириллица). font/width/height не нужны.
+void ILI9341_PrintStringUtf8(uint16_t x, uint16_t y,
+                             const char *str,
+                             uint16_t color, uint16_t bg);
+
+// Ширина строки в пикселях (для центрирования/выравнивания)
+uint16_t ILI9341_Utf8Width(const char *str);

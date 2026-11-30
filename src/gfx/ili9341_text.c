@@ -1,5 +1,6 @@
 #include "ILI9341_text.h"
 #include "stm32f103xx_CMSIS.h"
+#include "../fonts/Font_Sitka_Text.h"
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -472,4 +473,121 @@ void ILI9341_PrintString(uint16_t x, uint16_t y,
 
         x += width;
     }
+}
+
+// ============================================================================
+//  UTF-8 рендер пропорциональным шрифтом Font (из Font_Sitka_Text.c)
+//
+//  Формат глифов lcd-image-converter:
+//    - данные row-major, MSB-first, БЕЗ выравнивания строк
+//      (бит N = строка*(width) + столбец);
+//    - пиксель = 1 это ФОН, пиксель = 0 это ЧЕРНИЛА (шрифт сгенерирован
+//      с "inverse: yes");
+//    - ширина у каждого глифа своя (пропорциональный);
+//    - code в tChar — упакованные байты UTF-8 (big-endian), напр. 'щ' = 0xD189.
+// ============================================================================
+
+#define FONT_MAX_W 40   // макс. ширина глифа по буферу (в шрифте 7..35)
+
+// Длина UTF-8-последовательности по ведущему байту
+static uint8_t utf8_seq_len(uint8_t b)
+{
+    if (b < 0x80)           return 1;
+    if ((b & 0xE0) == 0xC0) return 2;
+    if ((b & 0xF0) == 0xE0) return 3;
+    if ((b & 0xF8) == 0xF0) return 4;
+    return 1;               // некорректный ведущий байт
+}
+
+// Собрать код (для поиска в tChar) из байтов последовательности
+static uint32_t utf8_code(const uint8_t *s, uint8_t len)
+{
+    uint32_t code = 0;
+    for (uint8_t i = 0; i < len; i++)
+        code = (code << 8) | s[i];
+    return code;
+}
+
+// Найти глиф по коду (линейный поиск по 224 записям — быстро)
+static const tImage *font_find(uint32_t code)
+{
+    for (int i = 0; i < Font.length; i++)
+        if ((uint32_t)Font.chars[i].code == code)
+            return Font.chars[i].image;
+    return 0;
+}
+
+// Отрисовать один глиф
+static void font_draw_glyph(uint16_t x, uint16_t y, const tImage *img,
+                            uint16_t color, uint16_t bg)
+{
+    uint16_t src_w = img->width;   // истинная ширина (для шага по данным)
+    uint16_t w = src_w;
+    uint16_t h = img->height;
+    if (w == 0 || h == 0) return;
+    if (w > FONT_MAX_W) w = FONT_MAX_W;   // защита буфера
+
+    uint16_t sw_color = (color << 8) | (color >> 8);
+    uint16_t sw_bg    = (bg    << 8) | (bg    >> 8);
+
+    ILI9341_SetAddressWindow_DMA(x, y, x + w - 1, y + h - 1);
+    GPIOB->BRR  = GPIO_BRR_BR12;
+    GPIOB->BSRR = GPIO_BSRR_BS10;
+
+    uint16_t line[FONT_MAX_W];
+
+    for (uint16_t row = 0; row < h; row++) {
+        for (uint16_t col = 0; col < w; col++) {
+            uint32_t bi  = (uint32_t)row * src_w + col;   // индекс бита в потоке
+            uint8_t  bit = (img->data[bi >> 3] >> (7 - (bi & 7))) & 1;
+            line[col] = bit ? sw_bg : sw_color;           // 1 = фон, 0 = чернила
+        }
+        SPI2_Transfer_DMA_NoCS((uint8_t*)line, w * 2);
+        if (ILI9341_WaitForDMA()) { /* обработка ошибки DMA */ }
+    }
+
+    while (SPI2->SR & SPI_SR_BSY);
+    GPIOB->BSRR = GPIO_BSRR_BS12;
+}
+
+void ILI9341_PrintStringUtf8(uint16_t x, uint16_t y, const char *str,
+                             uint16_t color, uint16_t bg)
+{
+    const uint8_t *s = (const uint8_t *)str;
+
+    while (*s) {
+        uint8_t len = utf8_seq_len(*s);
+
+        // если строка оборвалась внутри последовательности — выходим
+        uint8_t avail = 0;
+        while (avail < len && s[avail]) avail++;
+        if (avail < len) break;
+
+        const tImage *img = font_find(utf8_code(s, len));
+        if (img) {
+            font_draw_glyph(x, y, img, color, bg);
+            x += img->width;             // пропорциональный шаг
+        } else {
+            x += 8;                      // нет глифа — пропускаем
+        }
+        s += len;
+    }
+}
+
+uint16_t ILI9341_Utf8Width(const char *str)
+{
+    const uint8_t *s = (const uint8_t *)str;
+    uint16_t w = 0;
+
+    while (*s) {
+        uint8_t len = utf8_seq_len(*s);
+        uint8_t avail = 0;
+        while (avail < len && s[avail]) avail++;
+        if (avail < len) break;
+
+        const tImage *img = font_find(utf8_code(s, len));
+        w += img ? img->width : 8;
+        s += len;
+    }
+    return w;
 }

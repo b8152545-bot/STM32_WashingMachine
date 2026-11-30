@@ -82,18 +82,18 @@ static uint8_t service_active[SVC_COUNT] = {0};   // 1 = включено
 
 //--06,05,2026
 const char* const service_names[SVC_COUNT] = {
-    "Door       ",
-    "Valve 1    ",
-    "Valve 2    ",
-    "Pump circul",
-    "Pump drain ",
-    "Triac      ",
-    "Heater     ",
-    "Dir FWD    ",
-    "Dir REV    ",
-    "Relay 3    ",
-    "Power Mgmt ",
-    "Buzzer     "
+    "Дверь",
+    "Клапан 1",
+    "Клапан 2",
+    "Насос цирк",
+    "Насос слив",
+    "Симистор",
+    "Нагреватель",
+    "Вперёд",
+    "Назад",
+    "Реле 3",
+    "Питание",
+    "Зуммер"
 };
 
 // Прототипы функций
@@ -206,12 +206,12 @@ void Setup_ServiceMenu(void)
             // Очищаем всю область экрана
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
 
-            ILI9341_PrintString(80, 30, "SETTING", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(80, 30, "НАСТРОЙКИ", COLOR_WHITE, COLOR_BLACK);
 
-            ILI9341_PrintString(50, 80, "1.Time/Date", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(50, 120, "2.Service test", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(50, 160, "3.Diagnostics", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(50, 200, "4.Calibration", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(50, 80, "1.Время/Дата", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(50, 120, "2.Сервис-тест", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(50, 160, "3.Диагностика", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(50, 200, "4.Калибровка", COLOR_WHITE, COLOR_BLACK);
             need_redraw = 0;
         }
 
@@ -377,7 +377,7 @@ void Setup_ServiceMenu(void)
         if (need_redraw)
         {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-            ILI9341_PrintString(15, 10, "TEST: 2-ON 1-OFF", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(15, 10, "ТЕСТ: 2-ВКЛ 1-ВЫКЛ", COLOR_WHITE, COLOR_BLACK);
             need_redraw = 0;
         }
 
@@ -394,7 +394,7 @@ void Setup_ServiceMenu(void)
         {
             uint16_t y = y_base + (i - first_visible) * ITEM_HEIGHT;
             uint16_t color = service_active[i] ? COLOR_GREEN : COLOR_WHITE; // менем цвет включенного пункта
-            ILI9341_PrintString(60, y, (char*)service_names[i], Font_K_95_18x21, 18, 21, color, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(60, y, (char*)service_names[i], color, COLOR_BLACK);
         }
 
         // Курсор – исправленное переключение без дублирования
@@ -467,13 +467,13 @@ void Setup_ServiceMenu(void)
     if (in_diag_menu) {
         if (need_redraw) {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH-2, SCREEN_HEIGHT-2, COLOR_BLACK);
-            ILI9341_PrintString(20, 18, "= DIAGNOSTICS =", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 18, "= ДИАГНОСТИКА =", COLOR_WHITE, COLOR_BLACK);
             // подписи полей
-            ILI9341_PrintString(20, 58, "Temp:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(20, 98, "Water:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(20, 138, "ZeroCross:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(20, 178, "Motor RPM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(20, 218, "Door:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 58, "Темп:", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 98, "Вода:", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 138, "Синхр:", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 178, "Мотор:", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 218, "Дверь:", COLOR_WHITE, COLOR_BLACK);
             need_redraw = 0;
             last_diag_update = 0;
         }
@@ -504,9 +504,9 @@ void Setup_ServiceMenu(void)
                 prev_level = level;
             }
             if (zc_ok != prev_zerocross) {
-                const char* zc_str = zc_ok ? " OK!" : "ERROR";
+                const char* zc_str = zc_ok ? " OK!" : "ОШИБКА";
                 ILI9341_FillRect_DMA(210, 138, 100, 29, COLOR_BLACK);
-                ILI9341_PrintString(210, 138, zc_str, Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(210, 138, zc_str, COLOR_GREEN, COLOR_BLACK);
                 prev_zerocross = zc_ok;
             }
             if (rpm != prev_rpm) {
@@ -515,9 +515,9 @@ void Setup_ServiceMenu(void)
                 prev_rpm = rpm;
             }
             if (door_closed != prev_door) {
-                const char* door_str = door_closed ? "closed" : "open";
+                const char* door_str = door_closed ? "закрыта" : "открыта";
                 ILI9341_FillRect_DMA(200, 218, 100, 29, COLOR_BLACK);
-                ILI9341_PrintString(200, 218, door_str, Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(200, 218, door_str, COLOR_GREEN, COLOR_BLACK);
                 prev_door = door_closed;
             }
         }
@@ -550,36 +550,36 @@ void Setup_ServiceMenu(void)
 static void DrawCalLogScreen(void)
 {
     ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-    ILI9341_PrintString(10, 10, "== CAL LOG ==", Font_K_95_18x21, 18, 21, COLOR_CYAN, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 10, "== ЖУРНАЛ ==", COLOR_CYAN, COLOR_BLACK);
 
     if (eeprom_params.cal_last_valid) {
         char b[32];
 
-        snprintf(b, sizeof(b), "Date: %02u.%02u.%02u",
+        snprintf(b, sizeof(b), "Дата: %02u.%02u.%02u",
                  (unsigned)eeprom_params.cal_last_day, (unsigned)eeprom_params.cal_last_month,
                  (unsigned)eeprom_params.cal_last_year);
-        ILI9341_PrintString(10, 45, b, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 45, b, COLOR_WHITE, COLOR_BLACK);
 
-        snprintf(b, sizeof(b), "Time: %02u:%02u",
+        snprintf(b, sizeof(b), "Время: %02u:%02u",
                  (unsigned)eeprom_params.cal_last_hour, (unsigned)eeprom_params.cal_last_min);
-        ILI9341_PrintString(10, 70, b, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 70, b, COLOR_WHITE, COLOR_BLACK);
 
         int kp = eeprom_params.cal_last_kp_x1000;
         int ki = eeprom_params.cal_last_ki_x1000;
         int kd = eeprom_params.cal_last_kd_x1000;
         snprintf(b, sizeof(b), "Kp=%d.%03d", kp / 1000, (kp < 0 ? -kp : kp) % 1000);
-        ILI9341_PrintString(10, 100, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 100, b, COLOR_YELLOW, COLOR_BLACK);
         snprintf(b, sizeof(b), "Ki=%d.%03d", ki / 1000, (ki < 0 ? -ki : ki) % 1000);
-        ILI9341_PrintString(10, 125, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 125, b, COLOR_YELLOW, COLOR_BLACK);
         snprintf(b, sizeof(b), "Kd=%d.%03d", kd / 1000, (kd < 0 ? -kd : kd) % 1000);
-        ILI9341_PrintString(10, 150, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 150, b, COLOR_YELLOW, COLOR_BLACK);
 
-        snprintf(b, sizeof(b), "Acc=%u%%  Run=%u",
+        snprintf(b, sizeof(b), "Точн=%u%%  Зап=%u",
                  (unsigned)eeprom_params.cal_last_accuracy,
                  (unsigned)eeprom_params.cal_run_count);
-        ILI9341_PrintString(10, 180, b, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 180, b, COLOR_WHITE, COLOR_BLACK);
     } else {
-        ILI9341_PrintString(10, 60, "No calibration data", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 60, "Нет данных", COLOR_WHITE, COLOR_BLACK);
     }
 }
 
@@ -587,7 +587,7 @@ static void DrawCalLogScreen(void)
 static void DrawTuneResultScreen(void)
 {
     ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-    ILI9341_PrintString(10, 10, "TUNE COMPLETE!", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 10, "ТЮНИНГ ГОТОВ!", COLOR_GREEN, COLOR_BLACK);
 
     char b[32];
     // pid_* хранятся как коэффициент*1000; +5 — округление до 2 знаков
@@ -596,18 +596,18 @@ static void DrawTuneResultScreen(void)
     int kd_x100 = (int)((eeprom_params.pid_kd + 5) / 10);
 
     snprintf(b, sizeof(b), "Kp=%d.%02d", kp_x100 / 100, kp_x100 % 100);
-    ILI9341_PrintString(10, 50, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 50, b, COLOR_YELLOW, COLOR_BLACK);
     snprintf(b, sizeof(b), "Ki=%d.%02d", ki_x100 / 100, ki_x100 % 100);
-    ILI9341_PrintString(10, 75, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 75, b, COLOR_YELLOW, COLOR_BLACK);
     snprintf(b, sizeof(b), "Kd=%d.%02d", kd_x100 / 100, kd_x100 % 100);
-    ILI9341_PrintString(10, 100, b, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 100, b, COLOR_YELLOW, COLOR_BLACK);
 
-    ILI9341_PrintString(10, 130, "Saved to EEPROM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 130, "Сохранено:", COLOR_WHITE, COLOR_BLACK);
 
     DrawNumber_NoFlicker(120, 160, (uint32_t)eeprom_params.pid_kp, IS_FLOAT_NO, MAX_ZNAK_04, ALIGN_RIGHT, MAX_0001,
                          Font_25x29, 25, 29, COLOR_YELLOW, COLOR_BLACK);
 
-    ILI9341_PrintString(10, 200, "Hold START: exit", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 200, "START: выход", COLOR_GREEN, COLOR_BLACK);
 }
 
 // Режим калибровки: ручное управление задержкой для снятия характеристики
@@ -625,16 +625,16 @@ void Calibration_Mode(void)
     // --- 1. Если только вошли в калибровку и ещё не выбрали режим, показываем меню выбора ---
         if (need_redraw && calib_mode == 0) {
         ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-        ILI9341_PrintString(10, 10, "== CALIBRATION ==", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-        ILI9341_PrintString(20, 60, "1. Manual", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-        ILI9341_PrintString(20, 100, "2. Auto-tune", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(10, 10, "== КАЛИБРОВКА ==", COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(20, 60, "1. Ручная", COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(20, 100, "2. Автотюн", COLOR_WHITE, COLOR_BLACK);
         
         // ДОБАВЛЕНО: Третий пункт
-        ILI9341_PrintString(20, 140, "3. Edit PID", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(20, 140, "3. Правка PID", COLOR_WHITE, COLOR_BLACK);
         
-        ILI9341_PrintString(20, 180, "Use ENC, START to confirm", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(20, 180, "Энкодер + START", COLOR_WHITE, COLOR_BLACK);
         
-        ILI9341_PrintString(5, 60, ">", Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+        ILI9341_PrintStringUtf8(5, 60, ">", COLOR_YELLOW, COLOR_BLACK);
         need_redraw = 0;
         calib_mode = 0;
         auto_tune_started = 0;
@@ -647,11 +647,11 @@ void Calibration_Mode(void)
         // Обработка энкодера
         if (enc_dir != 0) {
             // Стираем старый курсор
-            ILI9341_PrintString(5, 60 + selected * 40, " ", Font_K_95_18x21, 18, 21, COLOR_BLACK, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(5, 60 + selected * 40, " ", COLOR_BLACK, COLOR_BLACK);
             // ИЗМЕНЕНО: теперь 3 пункта (0, 1, 2)
             selected = (selected + enc_dir + 3) % 3; 
             // Рисуем новый курсор
-            ILI9341_PrintString(5, 60 + selected * 40, ">", Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(5, 60 + selected * 40, ">", COLOR_YELLOW, COLOR_BLACK);
             HW_Buzzer(1200, 5);
         }
         // Подтверждение выбора
@@ -672,7 +672,7 @@ void Calibration_Mode(void)
                 
                 // Сразу очищаем экран для вывода статуса
                 ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-                ILI9341_PrintString(10, 10, "== AUTO-TUNE ==", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(10, 10, "== АВТОТЮН ==", COLOR_WHITE, COLOR_BLACK);
                 last_display_update = 0;
             }
         }
@@ -683,7 +683,7 @@ void Calibration_Mode(void)
     if (calib_mode == 1) {
         if (need_redraw) {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-            ILI9341_PrintString(10, 10, "== MANUAL ==", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 10, "== РУЧНАЯ ==", COLOR_WHITE, COLOR_BLACK);
             need_redraw = 0;
         }
         // Обработка энкодера (изменение задержки)
@@ -701,15 +701,15 @@ void Calibration_Mode(void)
         if (now - last_display_update >= 200) {
             last_display_update = now;
             rpm = HW_GetRPM();
-            ILI9341_PrintString(10, 60, "Delay:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 60, "Задержка:", COLOR_WHITE, COLOR_BLACK);
             sprintf(buf, "%4d us", calib_delay);
-            ILI9341_PrintString(100, 60, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-            ILI9341_PrintString(10, 100, "RPM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(100, 60, buf, COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 100, "Обороты:", COLOR_WHITE, COLOR_BLACK);
             sprintf(buf, "%4d", rpm);
-            ILI9341_PrintString(100, 100, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-            ILI9341_PrintString(10, 140, "Step:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(100, 140, "20 us", Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
-            ILI9341_PrintString(10, 200, "Hold START to exit", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(100, 100, buf, COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 140, "Шаг:", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(100, 140, "20 мкс", COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 200, "START — выход", COLOR_GREEN, COLOR_BLACK);
         }
         // Выход по длинному нажатию
         if (btn_event == 3) {
@@ -761,29 +761,29 @@ void Calibration_Mode(void)
                 last_prog_pct = pct;
                 ProgressBar(10, 45, 300, 26, 2, pct, 100, COLOR_WHITE, COLOR_GREEN);
                 sprintf(buf, "%3u%%", (unsigned)pct);
-                ILI9341_PrintString(10, 80, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(10, 80, buf, COLOR_YELLOW, COLOR_BLACK);
             }
 
             // --- этап ---
             const char *stage_txt;
             switch (AutoTune_GetState()) {
-                case 1:  stage_txt = "stabilize"; break;
-                case 2:  stage_txt = "pulse";     break;
-                case 3:  stage_txt = "analysis";  break;
-                default: stage_txt = "idle";      break;
+                case 1:  stage_txt = "стабилиз"; break;
+                case 2:  stage_txt = "импульс";     break;
+                case 3:  stage_txt = "анализ";  break;
+                default: stage_txt = "простой";      break;
             }
-            sprintf(buf, "Stage: %-9s", stage_txt);
-            ILI9341_PrintString(10, 115, buf, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            sprintf(buf, "Этап: %-9s", stage_txt);
+            ILI9341_PrintStringUtf8(10, 115, buf, COLOR_WHITE, COLOR_BLACK);
 
             // --- оставшееся время (оценка) ---
             uint32_t left_s = (elapsed < AT_EST_TOTAL_MS)
                             ? (AT_EST_TOTAL_MS - elapsed + 999u) / 1000u : 0;
-            sprintf(buf, "Left:  ~%2lu s", (unsigned long)left_s);
-            ILI9341_PrintString(10, 145, buf, Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+            sprintf(buf, "Осталось~%2lu с", (unsigned long)left_s);
+            ILI9341_PrintStringUtf8(10, 145, buf, COLOR_WHITE, COLOR_BLACK);
 
             // --- текущие обороты ---
-            sprintf(buf, "RPM:   %4d", HW_GetRPM());
-            ILI9341_PrintString(10, 175, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+            sprintf(buf, "Обороты: %4d", HW_GetRPM());
+            ILI9341_PrintStringUtf8(10, 175, buf, COLOR_YELLOW, COLOR_BLACK);
         }
 
         // Проверка завершения (выполнится один раз)
@@ -907,8 +907,8 @@ void Calibration_Mode(void)
 
         if (need_redraw) {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
-            ILI9341_PrintString(10, 10, "== EDIT PID ==", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintString(10, 200, "1-Next  HOLD-Save/Exit", Font_K_95_18x21, 18, 21, COLOR_GREEN, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 10, "== ПРАВКА PID ==", COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(10, 200, "1-Далее HOLD-Выход", COLOR_GREEN, COLOR_BLACK);
             need_redraw = 0;
         }
 
@@ -962,18 +962,18 @@ void Calibration_Mode(void)
 
             // Выводим Kp
             snprintf(buf, sizeof(buf), "Kp: %d.%03d", (int)(eeprom_params.pid_kp / 1000), (int)(eeprom_params.pid_kp % 1000));
-            ILI9341_PrintString(20, 50, buf, Font_K_95_18x21, 18, 21, (pid_idx == 0) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 50, buf, (pid_idx == 0) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
 
             // Выводим Ki
             snprintf(buf, sizeof(buf), "Ki: %d.%03d", (int)(eeprom_params.pid_ki / 1000), (int)(eeprom_params.pid_ki % 1000));
-            ILI9341_PrintString(20, 80, buf, Font_K_95_18x21, 18, 21, (pid_idx == 1) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 80, buf, (pid_idx == 1) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
 
             // Выводим Kd
             snprintf(buf, sizeof(buf), "Kd: %d.%03d", (int)(eeprom_params.pid_kd / 1000), (int)(eeprom_params.pid_kd % 1000));
-            ILI9341_PrintString(20, 110, buf, Font_K_95_18x21, 18, 21, (pid_idx == 2) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(20, 110, buf, (pid_idx == 2) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
 
             // Курсор (указывает на редактируемый параметр)
-            ILI9341_PrintString(5, 50 + pid_idx * 30, "$", Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(5, 50 + pid_idx * 30, "$", COLOR_YELLOW, COLOR_BLACK);
         }
         return;
     }
@@ -1336,29 +1336,29 @@ void Menu_Update(uint16_t dt_ms) {
                 int16_t y = 30;          // начальная Y-координата
 
                 // 1. Текущие обороты
-                ILI9341_PrintString(10, y, "RPM:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(10, y, "Обороты:", COLOR_WHITE, COLOR_BLACK);
                 //sprintf(buf, "%4ld", (long)HW_GetRPM());
-                //ILI9341_PrintString(80, y, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+                //ILI9341_PrintStringUtf8(80, y, buf, COLOR_YELLOW, COLOR_BLACK);
                 DrawNumber_NoFlicker(80, 20, HW_GetRPM(), IS_FLOAT_NO, MAX_ZNAK_01, ALIGN_RIGHT, MAX_0001,
                                 Font_25x29, 25, 29, COLOR_YELLOW, COLOR_BLACK);
                 y += 25;  // отступ между строками
 
                 // 2. Ошибка
-                ILI9341_PrintString(10, y, "Err:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(10, y, "Ошибка:", COLOR_WHITE, COLOR_BLACK);
                 sprintf(buf, "%4ld", (long)(motor_pid.setpoint - HW_GetRPM()));
-                ILI9341_PrintString(80, y, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(80, y, buf, COLOR_YELLOW, COLOR_BLACK);
                 y += 25;
 
                 // 3. Задержка (triac_delay)
-                ILI9341_PrintString(10, y, "Dly:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(10, y, "Задержка:", COLOR_WHITE, COLOR_BLACK);
                 sprintf(buf, "%4d", triac_delay);
-                ILI9341_PrintString(80, y, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(80, y, buf, COLOR_YELLOW, COLOR_BLACK);
                 y += 25;
 
                 // 4. Задание (setpoint)
-                ILI9341_PrintString(10, y, "Set:", Font_K_95_18x21, 18, 21, COLOR_WHITE, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(10, y, "Задание:", COLOR_WHITE, COLOR_BLACK);
                 sprintf(buf, "%4ld", (long)motor_pid.setpoint);
-                ILI9341_PrintString(80, y, buf, Font_K_95_18x21, 18, 21, COLOR_YELLOW, COLOR_BLACK);
+                ILI9341_PrintStringUtf8(80, y, buf, COLOR_YELLOW, COLOR_BLACK);
             #endif
 
             if (power_on_timer > 1000) {
