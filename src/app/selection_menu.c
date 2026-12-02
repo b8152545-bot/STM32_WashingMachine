@@ -374,11 +374,14 @@ void Setup_ServiceMenu(void)
         #define VISIBLE_ITEMS 9
         #define ITEM_HEIGHT   20
 
+        static uint8_t list_force = 1;   // перерисовать список (вход / смена окна / активных)
+
         if (need_redraw)
         {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
             ILI9341_PrintStringUtf8(15, 10, "ТЕСТ: 2-ВКЛ 1-ВЫКЛ", COLOR_WHITE, COLOR_BLACK);
             need_redraw = 0;
+            list_force = 1;
         }
 
         // Скроллинг: first_visible – индекс первого отображаемого пункта
@@ -390,11 +393,24 @@ void Setup_ServiceMenu(void)
 
         // База для списка (сдвинута вниз на 40 пикселей)
         uint16_t y_base = 40;
+
+        // Перерисовываем список ТОЛЬКО когда он реально изменился (окно прокрутки
+        // или набор активных пунктов). Иначе — зряшный SPI-трафик каждый цикл.
+        uint16_t sig = ((uint16_t)(uint8_t)first_visible) << 12;
         for (uint8_t i = first_visible; i < first_visible + VISIBLE_ITEMS && i < SVC_COUNT; i++)
+            if (service_active[i]) sig |= (uint16_t)(1u << (i - first_visible));
+        static uint16_t last_sig = 0xFFFFu;
+
+        if (list_force || sig != last_sig)
         {
-            uint16_t y = y_base + (i - first_visible) * ITEM_HEIGHT;
-            uint16_t color = service_active[i] ? COLOR_GREEN : COLOR_WHITE; // менем цвет включенного пункта
-            ILI9341_PrintStringUtf8(60, y, (char*)service_names[i], color, COLOR_BLACK);
+            list_force = 0;
+            last_sig = sig;
+            for (uint8_t i = first_visible; i < first_visible + VISIBLE_ITEMS && i < SVC_COUNT; i++)
+            {
+                uint16_t y = y_base + (i - first_visible) * ITEM_HEIGHT;
+                uint16_t color = service_active[i] ? COLOR_GREEN : COLOR_WHITE; // цвет активного пункта
+                ILI9341_PrintStringUtf8_Clear(60, y, (char*)service_names[i], color, COLOR_BLACK, 0);
+            }
         }
 
         // Курсор – исправленное переключение без дублирования
@@ -607,7 +623,7 @@ static void DrawTuneResultScreen(void)
     DrawNumber_NoFlicker(120, 160, (uint32_t)eeprom_params.pid_kp, IS_FLOAT_NO, MAX_ZNAK_04, ALIGN_RIGHT, MAX_0001,
                          Font_25x29, 25, 29, COLOR_YELLOW, COLOR_BLACK);
 
-    ILI9341_PrintStringUtf8(10, 200, "START: выход", COLOR_GREEN, COLOR_BLACK);
+    ILI9341_PrintStringUtf8(10, 200, "START:    выход", COLOR_GREEN, COLOR_BLACK);
 }
 
 // Режим калибровки: ручное управление задержкой для снятия характеристики
@@ -662,6 +678,8 @@ void Calibration_Mode(void)
             if (calib_mode == 2) {
                 // steady=15% (около 500-700 об/мин), step=2% (мягкий импульс), window=40 RPM
                 AutoTune_Init(NORMAL, 8, 5, 12000, 40.0f, 6000, 20);
+                eeprom_params.cal_pending = 1;   // калибровка начата (сбросим при завершении)
+                SaveProgramParams();
                 
                 // ИСПРАВЛЕНО: ставим флаг запуска и подаем начальную мощность!
                 auto_tune_started = 1;
@@ -684,6 +702,8 @@ void Calibration_Mode(void)
         if (need_redraw) {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
             ILI9341_PrintStringUtf8(10, 10, "== РУЧНАЯ ==", COLOR_WHITE, COLOR_BLACK);
+            ResetNumberCache(150, 60);      // экран чистили — сбросить кэш чисел
+            ResetNumberCache(150, 100);
             need_redraw = 0;
         }
         // Обработка энкодера (изменение задержки)
@@ -702,11 +722,14 @@ void Calibration_Mode(void)
             last_display_update = now;
             rpm = HW_GetRPM();
             ILI9341_PrintStringUtf8(10, 60, "Задержка:", COLOR_WHITE, COLOR_BLACK);
-            sprintf(buf, "%4d us", calib_delay);
-            ILI9341_PrintStringUtf8(100, 60, buf, COLOR_YELLOW, COLOR_BLACK);
+            DrawNumber_NoFlicker(150, 60, (float)calib_delay, IS_FLOAT_NO, MAX_ZNAK_01,
+                                 ALIGN_RIGHT, 4, Font_17x21, 17, 21, COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(222, 60, "мкс", COLOR_YELLOW, COLOR_BLACK);
+
             ILI9341_PrintStringUtf8(10, 100, "Обороты:", COLOR_WHITE, COLOR_BLACK);
-            sprintf(buf, "%4d", rpm);
-            ILI9341_PrintStringUtf8(100, 100, buf, COLOR_YELLOW, COLOR_BLACK);
+            DrawNumber_NoFlicker(150, 100, (float)rpm, IS_FLOAT_NO, MAX_ZNAK_01,
+                                 ALIGN_RIGHT, 4, Font_17x21, 17, 21, COLOR_YELLOW, COLOR_BLACK);
+
             ILI9341_PrintStringUtf8(10, 140, "Шаг:", COLOR_WHITE, COLOR_BLACK);
             ILI9341_PrintStringUtf8(100, 140, "20 мкс", COLOR_YELLOW, COLOR_BLACK);
             ILI9341_PrintStringUtf8(10, 200, "START — выход", COLOR_GREEN, COLOR_BLACK);
@@ -773,17 +796,17 @@ void Calibration_Mode(void)
                 default: stage_txt = "простой";      break;
             }
             sprintf(buf, "Этап: %-9s", stage_txt);
-            ILI9341_PrintStringUtf8(10, 115, buf, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8_Clear(10, 115, buf, COLOR_WHITE, COLOR_BLACK, 0);
 
             // --- оставшееся время (оценка) ---
             uint32_t left_s = (elapsed < AT_EST_TOTAL_MS)
                             ? (AT_EST_TOTAL_MS - elapsed + 999u) / 1000u : 0;
             sprintf(buf, "Осталось~%2lu с", (unsigned long)left_s);
-            ILI9341_PrintStringUtf8(10, 145, buf, COLOR_WHITE, COLOR_BLACK);
+            ILI9341_PrintStringUtf8_Clear(10, 145, buf, COLOR_WHITE, COLOR_BLACK, 0);
 
             // --- текущие обороты ---
             sprintf(buf, "Обороты: %4d", HW_GetRPM());
-            ILI9341_PrintStringUtf8(10, 175, buf, COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8_Clear(10, 175, buf, COLOR_YELLOW, COLOR_BLACK, 0);
         }
 
         // Проверка завершения (выполнится один раз)
@@ -865,6 +888,8 @@ void Calibration_Mode(void)
                 system_state = STATE_SELECT_PROGRAM;
                 AutoTune_Reset();
                 calib_mode = 0;
+                eeprom_params.cal_pending = 0;   // калибровка завершена
+                SaveProgramParams();
                 finished_displayed = 0; // сброс для следующего запуска
                 auto_tune_started = 0; // <--- ДОБАВИТЬ 
             }
@@ -886,6 +911,8 @@ void Calibration_Mode(void)
             system_state = STATE_SELECT_PROGRAM;
             AutoTune_Reset();
             calib_mode = 0;
+            eeprom_params.cal_pending = 0;   // калибровка отменена
+            SaveProgramParams();
             finished_displayed = 0;
             auto_tune_started = 0; // <--- ДОБАВИТЬ 
         }
@@ -960,17 +987,21 @@ void Calibration_Mode(void)
             // Правильный фикс расширить FillRect влево:так,старый курсор стирается
             ILI9341_FillRect_DMA(1, 50, 259, 100, COLOR_BLACK);
 
-            // Выводим Kp
-            snprintf(buf, sizeof(buf), "Kp: %d.%03d", (int)(eeprom_params.pid_kp / 1000), (int)(eeprom_params.pid_kp % 1000));
-            ILI9341_PrintStringUtf8(20, 50, buf, (pid_idx == 0) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
-
-            // Выводим Ki
-            snprintf(buf, sizeof(buf), "Ki: %d.%03d", (int)(eeprom_params.pid_ki / 1000), (int)(eeprom_params.pid_ki % 1000));
-            ILI9341_PrintStringUtf8(20, 80, buf, (pid_idx == 1) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
-
-            // Выводим Kd
-            snprintf(buf, sizeof(buf), "Kd: %d.%03d", (int)(eeprom_params.pid_kd / 1000), (int)(eeprom_params.pid_kd % 1000));
-            ILI9341_PrintStringUtf8(20, 110, buf, (pid_idx == 2) ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
+            // Kp / Ki / Kd: метка — пропорциональным шрифтом, число — моноширинным
+            // Font_17x21 через DrawNumber_NoFlicker (сам стирает старое — без мерцания).
+            {
+                static const char *const lbl[3] = { "Kp:", "Ki:", "Kd:" };
+                int32_t val[3] = { eeprom_params.pid_kp, eeprom_params.pid_ki, eeprom_params.pid_kd };
+                for (uint8_t k = 0; k < 3; k++) {
+                    uint16_t y   = 50 + k * 30;
+                    uint16_t col = (pid_idx == k) ? COLOR_YELLOW : COLOR_WHITE;
+                    ResetNumberCache(70, y);                 // область чистили FillRect'ом
+                    ILI9341_PrintStringUtf8(20, y, lbl[k], col, COLOR_BLACK);
+                    DrawNumber_NoFlicker(70, y, (float)val[k] / 1000.0f,
+                                         IS_FLOAT_YAS, MAX_ZNAK_03, ALIGN_RIGHT, 6,
+                                         Font_17x21, 17, 21, col, COLOR_BLACK);
+                }
+            }
 
             // Курсор (указывает на редактируемый параметр)
             ILI9341_PrintStringUtf8(5, 50 + pid_idx * 30, "$", COLOR_YELLOW, COLOR_BLACK);
@@ -1258,7 +1289,37 @@ void Menu_Update(uint16_t dt_ms) {
 
     switch (system_state) {
         case STATE_POWER_ON: {
-            delay_ms(dt_ms); 
+            // Незавершённая калибровка? Предложить повторить или отменить
+            static uint8_t cal_prompt_drawn = 0;
+            if (eeprom_params.cal_pending) {
+                if (!cal_prompt_drawn) {
+                    cal_prompt_drawn = 1;
+                    ILI9341_FillScreen_DMA(COLOR_BLACK);
+                    ILI9341_PrintStringUtf8(10, 40,  "Калибровка",       COLOR_WHITE,  COLOR_BLACK);
+                    ILI9341_PrintStringUtf8(10, 65,  "была прервана",    COLOR_WHITE,  COLOR_BLACK);
+                    ILI9341_PrintStringUtf8(10, 110, "START - повторить", COLOR_GREEN, COLOR_BLACK);
+                    ILI9341_PrintStringUtf8(10, 140, "HOLD  - отмена",    COLOR_YELLOW, COLOR_BLACK);
+                }
+                if (btn_event == 1) {          // START -> войти в калибровку
+                    eeprom_params.cal_pending = 0;
+                    SaveProgramParams();
+                    cal_prompt_drawn = 0;
+                    ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
+                    in_calibration_mode = 1;
+                    system_state = STATE_SETUP;
+                } else if (btn_event == 3) {   // HOLD -> отмена
+                    eeprom_params.cal_pending = 0;
+                    SaveProgramParams();
+                    cal_prompt_drawn = 0;
+                    ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
+                    DrawCurrentProgram();
+                    DrawProgramParameters(current_program);
+                    system_state = STATE_SELECT_PROGRAM;
+                }
+                break;
+            }
+
+            delay_ms(dt_ms);   // заставка при включении
             ILI9341_FillRect_DMA(1, 20, 318, 219, COLOR_BLACK);
             DrawCurrentProgram();
             DrawProgramParameters(current_program);
@@ -1372,7 +1433,6 @@ void Menu_Update(uint16_t dt_ms) {
                 system_state = STATE_SELECT_PROGRAM;
                 motor_started = 0;
                 Motor_Stop();
-                ILI9341_FillRect_DMA(10, 210, 300, 21, COLOR_BLACK);
             }
             break;
         }

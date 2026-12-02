@@ -43,3 +43,11 @@ void ILI9341_PrintStringUtf8(uint16_t x, uint16_t y,
 
 // Ширина строки в пикселях (для центрирования/выравнивания)
 uint16_t ILI9341_Utf8Width(const char *str);
+
+// Печать строки с предварительной очисткой области (убирает «хвосты» от
+// предыдущего, более длинного текста — актуально для пропорционального шрифта).
+// clear_w = 0 → чистим до правого края экрана.
+void ILI9341_PrintStringUtf8_Clear(uint16_t x, uint16_t y,
+                                   const char *str,
+                                   uint16_t color, uint16_t bg,
+                                   uint16_t clear_w);

@@ -51,6 +51,10 @@ void ILI9341_FillScreen_DMA(uint16_t color)
 */
 void ILI9341_FillRect_DMA(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
 {
+    // Отсечение по границам экрана (защита от записи за пределы)
+    if (x >= ILI9341_Width || y >= ILI9341_Height) return;
+    if (x + w > ILI9341_Width)  w = ILI9341_Width  - x;
+    if (y + h > ILI9341_Height) h = ILI9341_Height - y;
     if (w == 0 || h == 0) return;
 
     // 1. Установить окно

@@ -1,6 +1,8 @@
 #include "ILI9341_text.h"
 #include "stm32f103xx_CMSIS.h"
 #include "../fonts/Font_Sitka_Text.h"
+#include "ili9341_gfx.h"       // ILI9341_FillRect_DMA
+#include "ili9341_Config.h"    // ILI9341_Width / ILI9341_Height
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -590,4 +592,21 @@ uint16_t ILI9341_Utf8Width(const char *str)
         s += len;
     }
     return w;
+}
+
+// Высота шрифта Font_Sitka_Text (все глифы 21 px)
+#define FONT_UTF8_H 21
+
+void ILI9341_PrintStringUtf8_Clear(uint16_t x, uint16_t y,
+                                   const char *str,
+                                   uint16_t color, uint16_t bg,
+                                   uint16_t clear_w)
+{
+    if (x >= ILI9341_Width) return;
+
+    if (clear_w == 0 || x + clear_w > ILI9341_Width)
+        clear_w = ILI9341_Width - x;
+
+    ILI9341_FillRect_DMA(x, y, clear_w, FONT_UTF8_H, bg);   // очистка области
+    ILI9341_PrintStringUtf8(x, y, str, color, bg);          // затем текст
 }
