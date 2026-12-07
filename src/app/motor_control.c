@@ -12,8 +12,7 @@
 #define M_PI 3.14159265358979323846f
 #endif
 
-#define TRIAC_DELAY_MIN  500
-#define TRIAC_DELAY_MAX  9500
+// TRIAC_DELAY_MIN/MAX берутся из motor_control.h (единый источник правды)
 
 #define MAX_POWER_INC   5
 #define MAX_POWER_DEC   10
@@ -173,6 +172,16 @@ void MotorControl_Init(void)
 void MotorControl_StartMotor(int32_t target_rpm, uint32_t ramp_rate,
 uint8_t startup_power_percent, uint32_t delay_ms)
 {
+    // Стартовая мощность = feed-forward(target) + 5% (вместо фиксированной) —
+    // убирает перелёт при выходе на рабочую скорость. Переданный
+    // startup_power_percent игнорируется (оставлен для совместимости вызовов).
+    {
+        int32_t ff = GetFFPercent(target_rpm) + 5;
+        if (ff < 0)   ff = 0;
+        if (ff > 100) ff = 100;
+        startup_power_percent = (uint8_t)ff;
+    }
+
     motor_pid.integral_scaled = 0;
     motor_pid.prev_rpm = HW_GetRPM();
     PID_SetTarget(&motor_pid, target_rpm, ramp_rate);

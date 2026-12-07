@@ -19,12 +19,13 @@
 // Скорость выхода PA8: 0x1=10MHz, 0x2=2MHz, 0x3=50MHz (2MHz достаточно)
 #define TRIAC_GPIO_SPEED          0x2
 
-// Преобразование мощности (0..100%) в задержку открытия симистора (мкс)
-// 100% -> 500 мкс (макс. мощность)
-// 0%   -> 9000 мкс (мин. мощность, двигатель еле крутится)
-#define POWER_MAX_DELAY_US   500
-#define POWER_MIN_DELAY_US   9000
-#define POWER_DELAY_RANGE    (POWER_MIN_DELAY_US - POWER_MAX_DELAY_US)  // 8500
+// Преобразование мощности (0..100%) в задержку открытия симистора (мкс).
+// Единый источник правды — TRIAC_DELAY_MIN/MAX из motor_control.h:
+// 100% -> TRIAC_DELAY_MIN (500 мкс, макс. мощность)
+// 0%   -> TRIAC_DELAY_MAX (9500 мкс, мин. мощность, двигатель еле крутится)
+#define POWER_MAX_DELAY_US   TRIAC_DELAY_MIN
+#define POWER_MIN_DELAY_US   TRIAC_DELAY_MAX
+#define POWER_DELAY_RANGE    (POWER_MIN_DELAY_US - POWER_MAX_DELAY_US)  // 9000
 
 uint16_t PowerPercentToDelay(uint8_t percent);
 uint8_t  DelayToPowerPercent(uint16_t delay_us);

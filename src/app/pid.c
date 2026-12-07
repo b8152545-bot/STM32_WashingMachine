@@ -14,8 +14,8 @@ void PID_Init(PID_Handle *pid, int32_t Kp, int32_t Ki, int32_t Kd, uint32_t dt_m
     pid->integral_scaled = 0;
     pid->output_min = 0;
     pid->output_max = 100;
-    pid->integral_min = -500000;
-    pid->integral_max =  500000;
+    pid->integral_min = -100000;
+    pid->integral_max =  100000;
 }
 
 
@@ -50,8 +50,8 @@ int32_t PID_Update(PID_Handle *pid, int32_t current_rpm)
 
     int32_t error = pid->setpoint - current_rpm;
     
-    // Зона нечувствительности (deadband) — не дергаем мотор из-за шума в 5 RPM
-    if (error > -5 && error < 5) {
+    // Зона нечувствительности (deadband) — не дергаем мотор из-за шума (8 RPM)
+    if (error > -8 && error < 8) {
         error = 0;
     }
 
