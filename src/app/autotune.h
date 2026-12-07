@@ -4,15 +4,18 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define NORMAL  0
-#define REVERSE 1
+// Единая оценка полной длительности автотюна (мс): используется и как
+// таймаут STATE_ANALYSIS (autotune.c), и как база прогресс-бара
+// (selection_menu.c). Реально тюн идёт 45–55 с, поэтому 60 с — с запасом,
+// и бар не покажет 100% раньше времени.
+#define AUTOTUNE_TIMEOUT_MS 60000u
 
 // Логирование UART
 #define AUTOTUNE_LOG_ENABLE 1
-#define AUTOTUNE_LOG_PERIOD 100   // мс
+#define AUTOTUNE_LOG_PERIOD 200   // мс
 
 // Инициализация тюнера
-void AutoTune_Init(uint8_t direction, int steady, int step, uint32_t wait_ms,
+void AutoTune_Init(int steady, int step, uint32_t wait_ms,
                    float window, uint32_t pulse_ms, uint32_t period_ms);
 
 // Передать текущее значение с датчика (RPM)

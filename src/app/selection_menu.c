@@ -34,9 +34,9 @@
 #define PP_X 1      // ориентация прогресс бара
 #define PP_Y 200    // ориентация прогресс бара
 
-// Оценка полной длительности автотюна для прогресс-бара:
-// 12 с стабилизация + 6 с импульс + ~22 с анализ (см. AutoTune_Init)
-#define AT_EST_TOTAL_MS   40000u
+// Оценка полной длительности автотюна для прогресс-бара — единая с таймаутом
+// анализа (autotune.h: AUTOTUNE_TIMEOUT_MS), чтобы бар не «врал».
+#define AT_EST_TOTAL_MS   AUTOTUNE_TIMEOUT_MS
 
 // Сколько мс держать на экране лог последней калибровки
 #define CAL_LOG_SHOW_MS   6000u
@@ -677,7 +677,7 @@ void Calibration_Mode(void)
             need_redraw = 1;   // чтобы перерисовать экран для выбранного режима
             if (calib_mode == 2) {
                 // steady=15% (около 500-700 об/мин), step=2% (мягкий импульс), window=40 RPM
-                AutoTune_Init(NORMAL, 8, 5, 12000, 40.0f, 6000, 20);
+                AutoTune_Init(8, 5, 12000, 40.0f, 6000, 20);
                 eeprom_params.cal_pending = 1;   // калибровка начата (сбросим при завершении)
                 SaveProgramParams();
                 
@@ -708,7 +708,7 @@ void Calibration_Mode(void)
         }
         // Обработка энкодера (изменение задержки)
         if (enc_dir != 0) {
-            int16_t new_delay = calib_delay + enc_dir * 20;
+            int16_t new_delay = calib_delay + enc_dir * 10;
             if (new_delay < 500) new_delay = 500;
             if (new_delay > 9500) new_delay = 9500;
             calib_delay = new_delay;
@@ -731,7 +731,7 @@ void Calibration_Mode(void)
                                  ALIGN_RIGHT, 4, Font_17x21, 17, 21, COLOR_YELLOW, COLOR_BLACK);
 
             ILI9341_PrintStringUtf8(10, 140, "Шаг:", COLOR_WHITE, COLOR_BLACK);
-            ILI9341_PrintStringUtf8(100, 140, "20 мкс", COLOR_YELLOW, COLOR_BLACK);
+            ILI9341_PrintStringUtf8(100, 140, "10 мкс", COLOR_YELLOW, COLOR_BLACK);
             ILI9341_PrintStringUtf8(10, 200, "START — выход", COLOR_GREEN, COLOR_BLACK);
         }
         // Выход по длинному нажатию
@@ -930,7 +930,6 @@ void Calibration_Mode(void)
     */
     if (calib_mode == 3) {
         static uint8_t pid_idx = 0; // 0 = Kp, 1 = Ki, 2 = Kd
-        char buf[32];
 
         if (need_redraw) {
             ILI9341_FillRect_DMA(1, 1, SCREEN_WIDTH - 2, SCREEN_HEIGHT - 2, COLOR_BLACK);
@@ -1330,11 +1329,7 @@ void Menu_Update(uint16_t dt_ms) {
         }
 
         case STATE_SELECT_PROGRAM: {
-            /*DrawNumber_NoFlicker(60, 164, 
-            current_temp, IS_FLOAT_NO, // выводим температуру
-            MAX_ZNAK_01, ALIGN_RIGHT, MAX_001, 
-            image_data_Font_23x28, 23, 28, 
-            COLOR_GREEN, COLOR_BLACK);*/
+            
             if (enc_dir != 0) {
                 HW_Buzzer(1350, 15);   // короткий писк при повороте
                 int new_prog = current_program + enc_dir;

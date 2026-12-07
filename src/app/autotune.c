@@ -15,10 +15,9 @@
 #define TUNE_I_PID  1.47f    // → Ki ≈ 0.10 (оптимум для системы)
 #define TUNE_D_PID  0.075f   // → Kd ≈ 0.014 (оптимум для системы)
 
-// Защита от зависания: максимум времени в STATE_ANALYSIS, мс (60 сек).
-// Если accuracy так и не дошла до 95% — принудительно завершаем тюнинг
-// с последними валидными коэффициентами.
-#define TUNE_ANALYSIS_TIMEOUT_MS 60000UL
+// Защита от зависания: максимум времени в STATE_ANALYSIS.
+// Значение единое с оценкой прогресс-бара — AUTOTUNE_TIMEOUT_MS (autotune.h).
+#define TUNE_ANALYSIS_TIMEOUT_MS AUTOTUNE_TIMEOUT_MS
 
 extern volatile uint32_t SysTimer_ms;
 
@@ -31,7 +30,6 @@ enum {
 };
 
 static struct {
-    uint8_t direction;
     int steady, step;
     uint32_t wait_ms, pulse_ms, period_ms;
     float window;
@@ -50,8 +48,8 @@ static struct {
     bool finished;
     float prev_val;
     bool first_analysis;
-    float filtered_input;        // <-- ДОБАВИТЬ: состояние фильтра RPM
-    bool  filtered_initialized;   // <-- ДОБАВИТЬ рядом с filtered_input
+    float filtered_input;        // состояние фильтра RPM
+    bool  filtered_initialized;   // инициализирован ли фильтр
 } tuner;
 
 static uint32_t last_log_time = 0;   // для логирования
@@ -68,10 +66,9 @@ static void derivative_calc(void) {
     tuner.b = (sumY - tuner.derivative*sumX) / BUF_SIZE;
 }
 
-void AutoTune_Init(uint8_t direction, int steady, int step, uint32_t wait_ms,
+void AutoTune_Init(int steady, int step, uint32_t wait_ms,
                    float window, uint32_t pulse_ms, uint32_t period_ms)
 {
-    tuner.direction = direction;
     tuner.steady = steady;
     tuner.step = step;  // ИСПРАВЛЕНО: step всегда положителен (амплитуда мощности)
     tuner.wait_ms = wait_ms;
@@ -88,7 +85,7 @@ void AutoTune_Init(uint8_t direction, int steady, int step, uint32_t wait_ms,
     tuner.prev_val = 0;
     tuner.first_analysis = true;
     tuner.filtered_initialized = false;
-    tuner.filtered_input = 0.0f;   // <-- ДОБАВИТЬ
+    tuner.filtered_input = 0.0f;
     tuner.output = tuner.steady;   // <-- начальная мощность = steady
 }
 
@@ -312,7 +309,7 @@ void AutoTune_Reset(void) {
     tuner.finished = false;
     tuner.accuracy = 0;
     tuner.analysis_start_time = 0;
-    tuner.filtered_input = 0.0f;     // <-- через tuner.
+    tuner.filtered_input = 0.0f;
 }
 
 uint8_t AutoTune_GetState(void) {
