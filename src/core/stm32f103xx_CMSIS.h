@@ -30,8 +30,8 @@ extern "C" {
 #include <stdbool.h>
 #include "pressostat.h"
 
-#define LED_PC13_OFF   *((uint32_t *)(PERIPH_BB_BASE+32*(GPIOC_BASE-PERIPH_BASE+0xC) + 13*4)) = 1
-#define LED_PC13_ON    *((uint32_t *)(PERIPH_BB_BASE+32*(GPIOC_BASE-PERIPH_BASE+0xC) + 13*4)) = 0
+//#define LED_PC13_OFF   *((uint32_t *)(PERIPH_BB_BASE+32*(GPIOC_BASE-PERIPH_BASE+0xC) + 13*4)) = 1
+//#define LED_PC13_ON    *((uint32_t *)(PERIPH_BB_BASE+32*(GPIOC_BASE-PERIPH_BASE+0xC) + 13*4)) = 0
 
     void CMSIS_Debug_init(void); //Настройка Debug (Serial Wire)
 	void CMSIS_RCC_SystemClock_72MHz(void); //Настрока тактирования микроконтроллера на частоту 72MHz

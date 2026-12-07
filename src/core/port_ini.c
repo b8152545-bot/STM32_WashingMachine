@@ -22,15 +22,7 @@ void port_init (void) {
 	CLEAR_BIT(AFIO->MAPR, AFIO_MAPR_SWJ_CFG);
 	SET_BIT(AFIO->MAPR, AFIO_MAPR_SWJ_CFG_JTAGDISABLE);
 	/*****************************************************************/
-
-
-	GPIO_TYPE myGPIO;						//	Создаём структуру
-	myGPIO.port = PORTC;					//	заопоняем пораметры порта
-	myGPIO.pin = 13;						//	заопоняем пораметры порта
-	myGPIO.mode = OUTPUT_MODE;				//	заопоняем пораметры порта
-	myGPIO.mode_type = OUTPUT_GEN_PURPOSE;	//	заопоняем пораметры порта
-	myGPIO.speed = SPEED_10MHZ;				//	заопоняем пораметры порта
-	gpio_init(myGPIO);						//	передаем параметры на выполнение
+				//	передаем параметры на выполнение
 
 	
 	// Настройка всех выходов
@@ -42,7 +34,7 @@ void port_init (void) {
     } PinInit;
 
     const PinInit outputs[] = {
-        {DOOR_PORT, DOOR_PIN, 0},
+        {DOOR_PORT, DOOR_PIN, 1},
         {VALVE_1_PORT, VALVE_1_PIN, 1},
         {VALVE_2_PORT, VALVE_2_PIN, 1},
         {PUMP_CIRC_PORT, PUMP_CIRC_PIN, 1},
@@ -52,6 +44,7 @@ void port_init (void) {
         {DIR_FWD_PORT, DIR_FWD_PIN, 0},
         {DIR_REV_PORT, DIR_REV_PIN, 0},
         {RELAY_3_PORT, RELAY_3_PIN, 0},
+		{LED_PORT,LED_PIN, 0},
     };
 
     for (int i = 0; i < sizeof(outputs)/sizeof(outputs[0]); i++) {
@@ -81,6 +74,7 @@ void port_init (void) {
 	GPIO_RESET_PIN(DIR_REV_PORT,DIR_REV_PIN);
 	GPIO_RESET_PIN(RELAY_3_PORT,RELAY_3_PIN);
 	GPIO_RESET_PIN(TEN_PORT,TEN_PIN);
+	GPIO_RESET_PIN(LED_PORT, LED_PIN);
 
 	
 }
